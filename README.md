@@ -18,7 +18,9 @@ A live page for the Kellogg Antarctica Trek (10 to 19 December 2026): where the 
 
 ## How it works
 
-`update.py` runs once an hour on GitHub Actions. Each run:
+**The trek ended on 19 December 2026.** The page now shows the saved final state (`final.json`, the ship's track for the whole trek) and nothing runs on a schedule. Delete `final.json` to bring the live behaviour below back.
+
+During the trek, `update.py` ran on GitHub Actions. Each run:
 
 1. Reads the ship's position, speed and track from [CruiseMapper](https://www.cruisemapper.com/?imo=6901907).
 2. Pulls wave and weather forecasts from [Open-Meteo](https://open-meteo.com/) for a grid over the Drake Passage (at most once every 3 hours).

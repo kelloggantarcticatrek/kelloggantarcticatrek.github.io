@@ -1,9 +1,7 @@
-# Refreshes the ship position and forecast once an hour (at :17) and republishes the page.
+# Publishes the page. The trek ended on 19 December 2026, so nothing runs on a schedule any more:
+# update.py publishes the saved final state (final.json) on each push or manual run.
 name: update
 on:
-  schedule:
-    # off the busy round-number minutes, where GitHub delays or drops scheduled runs
-    - cron: "17 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -11,7 +9,6 @@ permissions:
   contents: write       # lets a run add an empty commit after a failed deploy (see the repair step)
   pages: write
   id-token: write
-  actions: write        # lets a run start the next one (see the last step)
 concurrency:
   group: update
   cancel-in-progress: false
@@ -51,20 +48,3 @@ jobs:
           new=$(gh api "repos/$GITHUB_REPOSITORY/git/commits" -f message="Redeploy with a fresh build id" -f tree="$tree" -f "parents[]=$head" --jq .sha)
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$new" >/dev/null
           echo "main moved from $head to $new"
-      # GitHub's scheduler never started for these repos, so in tracker-data each run hands off to the next:
-      # wait about 58 minutes, then start the workflow again. Only one chain runs at a time, and it stops
-      # by itself after the voyage. Remove this step once scheduled runs work.
-      - name: Start the next run in about an hour
-        if: always() && github.repository == 'kelloggantarcticatrek/tracker-data'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(date -u +%Y%m%d)" -ge 20261221 ]; then echo "voyage over; chain ends"; exit 0; fi
-          sleep 3480
-          others=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow update --limit 20 --json databaseId,status \
-            --jq "[.[] | select((.status==\"queued\" or .status==\"in_progress\" or .status==\"pending\" or .status==\"waiting\" or .status==\"requested\") and .databaseId != $GITHUB_RUN_ID)] | length")
-          if [ "$others" = "0" ]; then
-            gh workflow run update --repo "$GITHUB_REPOSITORY" --ref main
-          else
-            echo "another run is already active or queued; it will carry the chain on"
-          fi

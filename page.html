@@ -869,6 +869,9 @@ html[data-theme=dark] .next .tag,html[data-theme=dark] .stop .dcap{color:#8BE3B0
 .readout em{min-height:1.3em;overflow:hidden;text-overflow:ellipsis}
 .readout .btn{grid-column:1/-1;grid-row:1;justify-self:end;align-self:center}
 @media (max-width:640px){.readout{grid-template-columns:1fr 1fr}}
+/* the trek is over: one card and the map, nothing live */
+[data-ended] .top,[data-ended] .two,[data-ended] #daylist,[data-ended] .pills,[data-ended] .tabs,[data-ended] .mapctl,[data-ended] .modeseg,[data-ended] #unitbtn,[data-ended] #towindy,[data-ended] #shipm,[data-ended] #ghost,[data-ended] #hoptxt,[data-ended] #destcap,[data-ended] #destwx{display:none}
+[data-theme="dark"][data-ended] #sailed{stroke:#E6EEF7}
 /* ===== end glass layer ===== */
 #map .lbl{fill:#22344C;stroke:#fff}
 #map .lbl.water,#map .lbl.grat{stroke:none}
@@ -898,7 +901,7 @@ document.documentElement.setAttribute("data-mode",m)})();
 
 <main class="wrap">
   <div class="warn" id="warn" hidden></div>
-  <section class="dest" aria-label="Next stop">
+  <section class="dest" aria-label="Trek status">
     <div class="pills"><p class="day" id="dayline"></p><p class="day" id="shiptime"></p></div>
     <div class="leg">
       <div class="stop next"><span class="tag">Next stop</span><h2 id="destname"></h2><p id="destsub"></p><span class="chip" id="hoptxt"></span><p class="dcap" id="destcap"></p><div class="dwx" id="destwx"></div></div>
@@ -1224,6 +1227,7 @@ function drawScene(t) {
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let sceneOn = false, sceneRun = false, sceneLast = 0;
 function loop(ms) {
+  if (DATA.ended) { sceneRun = false; return; }
   if (still.matches || !sceneOn) { sceneRun = false; if (still.matches) drawScene(0); return; }
   if (ms - sceneLast > 30) { sceneLast = ms; drawScene(ms / 1000); }      // about 30 frames a second is plenty
   requestAnimationFrame(loop);
@@ -1285,6 +1289,7 @@ function movePill() {
   if (first) { void p.offsetWidth; p.style.transition = ""; p.dataset.ready = "1"; }
 }
 function setTab(k) {
+  if (DATA.ended) return;
   if (k === tab && !embed) return;
   const dir = ORDER.indexOf(k) >= ORDER.indexOf(tab) ? 1 : -1;
   tab = k; embed = false; renderTabs(dir);
@@ -1402,7 +1407,7 @@ function buildMap() {
   $("zout").onclick = () => setZoom(ZL[Math.max(0, ZL.indexOf(zoom) - 1)]);
   $("zout").disabled = true;
   // one slider step is exactly 30 minutes, so the value written back in renderSel is the value being dragged
-  $("tslider").max = Math.round((DATA.grid.times[DATA.grid.times.length-1] - DATA.grid.times[0]) / 1800);
+  if (DATA.grid) $("tslider").max = Math.round((DATA.grid.times[DATA.grid.times.length-1] - DATA.grid.times[0]) / 1800);
   $("tslider").oninput = e => { stopPlay(); selT = DATA.grid.times[0] + e.target.value * 1800; renderSel(); };
   $("play").onclick = () => playing ? stopPlay() : startPlay();
 }
@@ -1611,7 +1616,7 @@ function setMode(m, save) {
   $("m-basic").setAttribute("aria-pressed", m === "basic"); $("m-adv").setAttribute("aria-pressed", m === "advanced");
   moveModePill();
   if (save && m === "advanced") { const t = document.querySelector(".two"); t.classList.remove("reveal"); void t.offsetWidth; t.classList.add("reveal"); }
-  if (m === "advanced" && DATA) { renderChart(); renderSel(); }
+  if (m === "advanced" && DATA && !DATA.ended) { renderChart(); renderSel(); }
 }
 function moveModePill() {
   const b = $(mode === "basic" ? "m-basic" : "m-adv"), p = $("modepill"); if (!b || !p || !b.offsetWidth) return;
@@ -1621,10 +1626,21 @@ function moveModePill() {
   if (first) { void p.offsetWidth; p.style.transition = ""; p.dataset.ready = "1"; }
 }
 function setUnits(u) { units = u; try { localStorage.setItem("mvu-units", u); } catch (e) {} $("unitbtn").textContent = u === "us" ? "ft, °F" : "m, °C"; $("unitbtn").title = u === "us" ? "Switch to metres and °C" : "Switch to feet and °F"; renderAll(); }
+function renderEnded() {
+  $("dot").className = "dot old"; $("fresh").textContent = "Trek ended 19 Dec"; $("warn").hidden = true;
+  document.querySelector(".stop.next .tag").textContent = "Trek complete";
+  $("destname").textContent = "Back in Ushuaia";
+  $("destsub").textContent = "MV Ushuaia docked on Saturday 19 December. Live tracking has stopped.";
+  tab = "ship"; $("zin").innerHTML = ico("plus"); $("zout").innerHTML = ico("minus"); renderMap();
+  $("mapnote").textContent = "The line is the ship's track for the whole trek, from Ushuaia to the Antarctic Peninsula and back.";
+  $("sources").innerHTML = `<li>Ship track: <a href="https://www.cruisemapper.com/?imo=6901907" rel="noopener">CruiseMapper</a>, last read ${esc(tBoth(fixT()))} ship time.</li>`;
+}
 function renderAll() {
+  if (DATA.ended) { renderEnded(); return; }
   renderFresh(); renderIntro(); setScene(); renderChart(); renderTabs(); renderDays(); renderSources(); renderSel();
 }
 async function refresh() {
+  if (DATA.ended) return;
   // Three copies of the data are published (this site, the tracker-data repo, and a repo under a personal
   // account whose schedule runs independently); use whichever is newest.
   const urls = [window.MVU_DATA_URL || "data.json", "/tracker-data/data.json", "https://chahatdeep.github.io/mv-ushuaia-data/data.json"], stamp = "?t=" + Math.floor(Date.now() / 60000);
@@ -1632,6 +1648,7 @@ async function refresh() {
   const best = got.filter(d => d && d.generated && d.along && d.along.length).sort((a, b) => Date.parse(b.generated) - Date.parse(a.generated))[0];
   if (best && Date.parse(best.generated) > Date.parse(DATA.generated)) { DATA = best; renderAll(); }
 }
+if (DATA && DATA.ended) document.documentElement.setAttribute("data-ended", "");
 if (!DATA || !COAST) { document.querySelector("main").innerHTML = '<p style="padding:40px 0">The voyage data has not been generated yet. Run update.py.</p>'; return; }
 $("unitbtn").onclick = () => setUnits(units === "us" ? "si" : "us");
 // one switch: tapping either half flips to the other view
@@ -1647,8 +1664,8 @@ $("themebtn").onclick = () => {
 setTheme(theme, false); setUnits(units); setMode(mode, false);
 sceneKick();
 still.addEventListener("change", sceneKick);
-let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(renderChart, 120); }).observe($("chart"));
-setInterval(() => { renderFresh(); if (selT == null) renderSel(); }, 60000);
+let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (!DATA.ended) renderChart(); }, 120); }).observe($("chart"));
+setInterval(() => { if (DATA.ended) return; renderFresh(); if (selT == null) renderSel(); }, 60000);
 setInterval(refresh, 5 * 60000); refresh();
 })();
 </script>

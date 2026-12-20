@@ -424,7 +424,25 @@ def phase_at(t):
 
 
 # ---------------------------------------------------------------- main
+def publish(payload):
+    SITE.mkdir(exist_ok=True)
+    (SITE / "data.json").write_text(payload, encoding="utf-8")
+    tpl = (ROOT / "page.html").read_text(encoding="utf-8")
+    coast = (ROOT / "coast.json").read_text(encoding="utf-8")
+    html = tpl.replace("/*__COAST__*/null", coast).replace("/*__DATA__*/null", payload.replace("</", "<\\/"))
+    (SITE / "index.html").write_text(html, encoding="utf-8")
+    for f in (ROOT / "assets").glob("*"):
+        (SITE / f.name).write_bytes(f.read_bytes())
+
+
 def main():
+    # The trek is over: final.json holds the last state of the voyage. Publish it as is and fetch nothing,
+    # because the ship has since left on other cruises.
+    final = ROOT / "final.json"
+    if final.exists():
+        publish(final.read_text(encoding="utf-8").strip())
+        print("trek ended; published final.json")
+        return
     now = datetime.now(UTC).replace(microsecond=0)
     STATE.mkdir(exist_ok=True)
     SITE.mkdir(exist_ok=True)
@@ -549,14 +567,7 @@ def main():
         "log": [l for l in log][-400:],
     }
     payload = json.dumps(data, separators=(",", ":"))
-    (SITE / "data.json").write_text(payload, encoding="utf-8")
-
-    tpl = (ROOT / "page.html").read_text(encoding="utf-8")
-    coast = (ROOT / "coast.json").read_text(encoding="utf-8")
-    html = tpl.replace("/*__COAST__*/null", coast).replace("/*__DATA__*/null", payload.replace("</", "<\\/"))
-    (SITE / "index.html").write_text(html, encoding="utf-8")
-    for f in (ROOT / "assets").glob("*"):
-        (SITE / f.name).write_bytes(f.read_bytes())
+    publish(payload)
     print(f"ok {now.isoformat()}  pos {ship['lat']:.3f},{ship['lon']:.3f}  {speed:.1f} kn  "
           f"phase {phase_now}  eta {eta.isoformat() if eta else '-'}  steps {len(along)}  "
           f"{len(payload) // 1024} KB" + ("  (ship data stale)" if ship_error else ""))
